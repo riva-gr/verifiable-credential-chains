@@ -5,7 +5,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.ticker import FixedLocator, NullLocator
 
 import config
 
@@ -39,7 +38,7 @@ def finite_number(value):
     return number if math.isfinite(number) else None
 
 
-def make_plot(rows, mean_field, ci_field, ylabel, title, headroom):
+def make_plot(rows, mean_field, ci_field, ylabel, title):
     figure, axis = plt.subplots(figsize=(8, 6))
     sizes, handles, top = set(), [], 0.0
     for algorithm, style in ALGORITHM_STYLES.items():
@@ -54,8 +53,7 @@ def make_plot(rows, mean_field, ci_field, ylabel, title, headroom):
         points.sort()
         x = [p[0] for p in points]
         y = [p[1] for p in points]
-
-        lower = [min(p[2], 0.99 * p[1]) for p in points]
+        lower = [min(p[2], p[1]) for p in points]
         upper = [p[2] for p in points]
         sizes.update(x)
         top = max(top, max(m + u for m, u in zip(y, upper)))
@@ -64,15 +62,12 @@ def make_plot(rows, mean_field, ci_field, ylabel, title, headroom):
         bars.lines[0].set_label(algorithm)
         handles.append(bars.lines[0])
 
-    axis.set_xscale("log")
-    axis.set_yscale("log")
-    if headroom > 1:
-        axis.set_ylim(top=top * headroom)
+    axis.set_xlim(0, max(sizes) * 1.05)
+    axis.set_ylim(-0.04 * top, top * 1.05)
     ticks = sorted(sizes)
-    axis.xaxis.set_major_locator(FixedLocator(ticks))
-    axis.xaxis.set_minor_locator(NullLocator())
-    axis.set_xticklabels([f"{n:,}" for n in ticks])
-    axis.set_xlabel("Number of Identities", fontsize=FONT_SIZE)
+    axis.set_xticks(ticks)
+    axis.set_xticklabels([f"{n / 1000:g}" for n in ticks])
+    axis.set_xlabel("Number of Identities (x10^3)", fontsize=FONT_SIZE)
     axis.set_ylabel(ylabel, fontsize=FONT_SIZE)
     axis.set_title(title, fontsize=FONT_SIZE)
     axis.tick_params(axis="both", labelsize=TICK_FONT_SIZE)
@@ -91,12 +86,12 @@ def main():
 
     output_directory = config.RUN_DIR / "figures"
     output_directory.mkdir(parents=True, exist_ok=True)
-    for mean_field, ci_field, ylabel, title, headroom, filename in (
+    for mean_field, ci_field, ylabel, title, filename in (
             ("mean_time_s", "time_s_ci95", "Time (s)", "Processing Time Comparison",
-             10, "scalability_time"),
+             "scalability_time"),
             ("mean_peak_memory_mib", "peak_memory_mib_ci95", "Memory (MiB)",
-             "Peak Memory Comparison", 1, "scalability_memory")):
-        figure = make_plot(rows, mean_field, ci_field, ylabel, title, headroom)
+             "Peak Memory Comparison", "scalability_memory")):
+        figure = make_plot(rows, mean_field, ci_field, ylabel, title)
         figure.savefig(output_directory / f"{filename}.pdf", dpi=600, bbox_inches="tight")
         plt.close(figure)
         print(output_directory / f"{filename}.pdf")

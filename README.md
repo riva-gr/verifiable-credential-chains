@@ -7,15 +7,16 @@ Each folder is a self-contained experiment with its own README, requirements and
 
 | Folder | Manuscript section |
 |---|---|
-| [`triple_comparison`](triple_comparison/README.md) | Original Algorithm Results: comparison of the three algorithms |
-| [`sensitivity_experiment`](sensitivity_experiment/README.md) | Original Algorithm Results: parameter sensitivity |
-| [`noise_experiment`](noise_experiment/README.md) | Original Algorithm Results: noise |
-| [`scalability_experiment`](scalability_experiment/README.md) | Scalability Analysis |
-| [`poisoning_experiment`](poisoning_experiment/README.md) | Robustness Against Targeted Credential Poisoning |
+| [`triple_comparison`](triple_comparison/README.md) | Comparison on Synthetic Data |
 | [`bpi_triple_comparison`](bpi_triple_comparison/README.md) | Real-World Validation (BPI Challenge 2017) |
-| [`gspx_modifications`](gspx_modifications/README.md) | Modified Algorithm Results: GSP-X |
-| [`cam_modifications`](cam_modifications/README.md) | Modified Algorithm Results: CAM |
-| [`lpwe_modifications`](lpwe_modifications/README.md) | Modified Algorithm Results: LPwE |
+| [`sensitivity_experiment`](sensitivity_experiment/README.md) | Parameter and Noise Sensitivity: parameters |
+| [`noise_experiment`](noise_experiment/README.md) | Parameter and Noise Sensitivity: noise |
+| [`scalability_experiment`](scalability_experiment/README.md) | Scalability Analysis |
+| [`gspx_modifications`](gspx_modifications/README.md) | Results of the Trust-Aware Variants: GSP-X |
+| [`cam_modifications`](cam_modifications/README.md) | Results of the Trust-Aware Variants: CAM |
+| [`lpwe_modifications`](lpwe_modifications/README.md) | Results of the Trust-Aware Variants: LPwE |
+| [`poisoning_experiment`](poisoning_experiment/README.md) | Robustness Against Targeted Credential Poisoning: trust-agnostic algorithms |
+| [`poisoning_modifications`](poisoning_modifications/README.md) | Robustness Against Targeted Credential Poisoning: trust-aware variants |
 
 ## Run an experiment (tested with Python 3.12.3)
 

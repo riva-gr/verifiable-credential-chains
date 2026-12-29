@@ -24,6 +24,7 @@ data_dir = "GT_and_CSV_files"
 num_of_file = '_(' + str(experiment) + ')'
 file_name_csv = data_dir + "/crs" + str(percentage_of_elements) + num_of_file + ".csv"
 file_name_gt  = data_dir + "/ground_truth_sequences.csv"
+found_chains_file = "found_chains.txt"
 
 
 def generateLargerChains(list_of_chains):
@@ -116,6 +117,24 @@ def calculateAccuracy(predicted, ground_truth):
     return accuracy
 
 
+def precedingCredentials(chains):
+
+    preceding = {}
+    for chain in chains:
+        for position, credential in enumerate(chain):
+            preceding.setdefault(credential, set()).update(chain[:position])
+    return preceding
+
+
+def inferCredentials(row, preceding):
+
+    held = set(row)
+    inferred = set()
+    for credential in held:
+        inferred |= preceding.get(credential, set())
+    return inferred - held
+
+
 if __name__ == "__main__":
 
     dataset = []
@@ -183,6 +202,11 @@ if __name__ == "__main__":
     chains = generateLargerChains(links)
     chains = removeSubsequences(chains)
 
+    chain_duration = time.time() - start_time
+
+    preceding = precedingCredentials(chains)
+    inferred_of = [inferCredentials(row, preceding) for row in dataset]
+
     duration = time.time() - start_time
 
 
@@ -191,46 +215,64 @@ if __name__ == "__main__":
         print(chain)
 
 
-    if chains:
-        print("\n\n____________________________________________________________________")
-        print("\nComparison between predicted chains and their corresponding ground truth sequences:")
+    TP = 0
+    FP = 0
+    FN = 0
+    later = 0
+    sum_corr_lengths = 0
+    sum_inter_lengths = 0
 
+    for row, inferred in zip(dataset, inferred_of):
+        held = set(row)
+        corresponding = findCorrespondingGTseq(held, ground_truth_sequences)
+        positions = [i for i, credential in enumerate(corresponding) if credential in held]
+        last = max(positions) if positions else 0
+        preceding_part = set(corresponding[:last])
+        following_part = set(corresponding[last + 1:])
+
+        sum_corr_lengths += len(preceding_part)
+        sum_inter_lengths += len((held | inferred) & preceding_part)
+
+        TP += len(inferred & preceding_part)
+        FP += len(inferred - set(corresponding))
+        FN += len(preceding_part - held - inferred)
+        later += len(inferred & following_part)
+
+
+    found = [findCorrespondingGTseq(chain, ground_truth_sequences) for chain in chains]
+    not_found = [sequence for sequence in ground_truth_sequences if sequence not in found]
+
+
+    coverage = sum_inter_lengths / sum_corr_lengths if sum_corr_lengths > 0 else 0
+    overall_accuracy = TP / (TP + FP + FN) if (TP + FP + FN) > 0 else 0
+    overall_precision = TP / (TP + FP) if (TP + FP) > 0 else 0
+    overall_recall = TP / (TP + FN) if (TP + FN) > 0 else 0
+    f1 = 2 * (overall_precision * overall_recall) / (overall_precision + overall_recall) if (overall_precision + overall_recall) > 0 else 0
+    if TP + FP + FN == 0:
+        overall_accuracy = overall_precision = overall_recall = f1 = 1.0
+
+
+    if chains:
         sum_accuracy = 0
         sum_precision = 0
         sum_recall = 0
-        sum_corr_lengths = 0
-        sum_inter_lengths = 0
+        sum_chain_corr_lengths = 0
+        sum_chain_inter_lengths = 0
 
-        for count, chain in enumerate(chains, start=1):
-            corresponding = findCorrespondingGTseq(chain, ground_truth_sequences)
-            intersection = set(chain) & set(corresponding)
+        for count, (chain, corresponding) in enumerate(zip(chains, found), start=1):
+            sum_chain_inter_lengths += len(set(chain) & set(corresponding))
+            sum_chain_corr_lengths += len(corresponding)
+            sum_accuracy += calculateAccuracy(chain, corresponding)
+            sum_precision += calculatePrecision(chain, corresponding)
+            sum_recall += calculateRecall(chain, corresponding)
 
-
-            sum_inter_lengths += len(intersection)
-            sum_corr_lengths += len(corresponding)
-
-            accuracy = calculateAccuracy(chain, corresponding)
-            sum_accuracy += accuracy
-
-            precision = calculatePrecision(chain, corresponding)
-            sum_precision += precision
-
-            recall = calculateRecall(chain, corresponding)
-            sum_recall += recall
-
-            f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0
-
-            print(f"\nPredicted: {chain}, \nGrounth truth corresponding: {corresponding}")
-            print(f"Accuracy: {accuracy:.4f} Precision: {precision:.4f}, Recall: {recall:.4f}, F1 score: {f1:.4f}")
-
-
-        coverage = sum_inter_lengths / sum_corr_lengths if sum_corr_lengths else 0
-        overall_accuracy = sum_accuracy / count
-        overall_precision = sum_precision / count
-        overall_recall = sum_recall / count
-        f1 = 2 * (overall_precision * overall_recall) / (overall_precision + overall_recall) if (overall_precision + overall_recall) > 0 else 0
+        chain_coverage = sum_chain_inter_lengths / sum_chain_corr_lengths if sum_chain_corr_lengths else 0
+        chain_accuracy = sum_accuracy / count
+        chain_precision = sum_precision / count
+        chain_recall = sum_recall / count
+        chain_f1 = 2 * (chain_precision * chain_recall) / (chain_precision + chain_recall) if (chain_precision + chain_recall) > 0 else 0
     else:
-        overall_accuracy = overall_precision = overall_recall = f1 = coverage = 0
+        chain_accuracy = chain_precision = chain_recall = chain_f1 = chain_coverage = 0
 
 
     print("\n\n_________________________________________________________\n\nMetrics: ")
@@ -247,11 +289,25 @@ if __name__ == "__main__":
 
     if write_results_to_file:
         results_file_name = 'cam_results/min_support_' + str(min_support) + '/CAM_risup_' + formatted_risup + '.txt'
+        wallet_results_file_name = 'cam_results/min_support_' + str(min_support) + '/CAM_risup_' + formatted_risup + '_wallet.txt'
         os.makedirs(os.path.dirname(results_file_name), exist_ok=True)
         with open(results_file_name, 'a') as file:
+            file.write(f"\n{percentage_of_elements}  {chain_duration:.3f}  {chain_coverage:.4f} {chain_accuracy:.4f} {chain_precision:.4f}  {chain_recall:.4f}  {chain_f1:.4f}  ")
+            if percentage_of_elements == 100:
+                file.write("\n")
+        with open(wallet_results_file_name, 'a') as file:
             file.write(f"\n{percentage_of_elements}  {duration:.3f}  {coverage:.4f} {overall_accuracy:.4f} {overall_precision:.4f}  {overall_recall:.4f}  {f1:.4f}  ")
             if percentage_of_elements == 100:
                 file.write("\n")
+        with open(found_chains_file, 'w') as file:
+            file.write(f"min_support {min_support}, risup {risup}, experiment {experiment}, percentage {percentage_of_elements}\n")
+            file.write(f"\nfound chains: {len(chains)}\n")
+            for chain in chains:
+                file.write(" -> ".join(chain) + "\n")
+            file.write(f"\nground-truth chains matched by no found chain: {len(not_found)}\n")
+            for sequence in not_found:
+                file.write(" -> ".join(sequence) + "\n")
+            file.write(f"\npredicted credentials after the last visible one (not scored): {later}\n")
 
 
     print("\n\n\n\n\nexiting...")

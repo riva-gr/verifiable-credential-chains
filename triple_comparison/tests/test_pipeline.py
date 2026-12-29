@@ -30,7 +30,8 @@ def tearDownModule():
 
 
 def run(algo, e, f1, status="ok", time=1.0, **params):
-    r = {"algorithm": algo, "percentage": 50, "replicate": e, **params, "status": status}
+    r = {"algorithm": algo, "scoring": params.pop("scoring", "wallet"), "percentage": 50,
+         "replicate": e, **params, "status": status}
     if status == "ok":
         r.update(time=time, coverage=1.0, accuracy=f1, precision=f1, recall=f1, f1=f1)
     return r
@@ -44,8 +45,9 @@ def lpwe(e, s, t, f1, **kw):
     return run("lpwe", e, f1, similarity=s, score_threshold=t, **kw)
 
 
-def chosen(selected, algo, e):
-    return next(r for r in selected if r["algorithm"] == algo and r["replicate"] == e)
+def chosen(selected, algo, e, scoring="wallet"):
+    return next(r for r in selected if r["algorithm"] == algo and r["scoring"] == scoring
+                and r["replicate"] == e)
 
 
 class SelectionTests(unittest.TestCase):
@@ -56,6 +58,13 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(chosen(selected, "cam", 0)["min_support"], 0.01)
         self.assertEqual(chosen(selected, "cam", 1)["min_support"], 0.02)
         self.assertEqual(chosen(selected, "cam", 1)["f1"], 0.95)
+
+    def test_chain_and_wallet_scorings_are_selected_separately(self):
+        runs = [cam(0, 0.01, 1.0, 0.9, scoring="chain"), cam(0, 0.02, 1.0, 0.8, scoring="chain"),
+                cam(0, 0.01, 1.0, 0.7), cam(0, 0.02, 1.0, 0.95)]
+        selected = sp.select(runs)
+        self.assertEqual(chosen(selected, "cam", 0, "chain")["min_support"], 0.01)
+        self.assertEqual(chosen(selected, "cam", 0)["min_support"], 0.02)
 
     def test_ties_go_to_the_largest_values_without_averaging(self):
         runs = [cam(0, 0.01, 1.0, 0.9, time=5.0), cam(0, 0.02, 0.9, 0.9, time=1.0),
@@ -104,7 +113,8 @@ class StoredRunsTests(unittest.TestCase):
         pr = job["params"]
         rels = ([algorithm_runs.lpwe_relpath(pr["similarity"], t) for t in pr["score_thresholds"]]
                 if job["algo"] == "lpwe"
-                else [algorithm_runs.chain_relpath(job["algo"], pr["min_support"], pr["risup"])])
+                else [algorithm_runs.chain_relpath(job["algo"], pr["min_support"], pr["risup"], s)
+                      for s in algorithm_runs.SCORINGS])
         rows = ({rel: f"\n{job['p']}  1.000 1.0000 {f1:.4f} {f1:.4f}  {f1:.4f}  {f1:.4f}  "
                  for rel in rels} if status == "ok" else {})
         rec = {"key": execute.job_key(job), "algo": job["algo"], "p": job["p"],
@@ -117,7 +127,7 @@ class StoredRunsTests(unittest.TestCase):
             self.write(job, f1=0.1 * (job["e"] + 1))
         runs, problems = sp.load_runs()
         self.assertEqual(problems, [])
-        self.assertEqual(len(runs), 3 * (4 + 2 * 2))
+        self.assertEqual(len(runs), 3 * (4 * 2 + 2 * 2))
         for r in runs:
             self.assertAlmostEqual(r["f1"], 0.1 * (r["replicate"] + 1))
 

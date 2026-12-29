@@ -14,12 +14,19 @@ LPWE_BLOCK = re.compile(
     r"Score threshold: (\S+)\s+Running time: (\S+)\s+Coverage: (\S+)\s+"
     r"Accuracy: (\S+)\s+Precision: (\S+)\s+Recall: (\S+)\s+F1 score: (\S+)")
 
+FOUND_CHAINS = "found_chains.txt"
+SCORINGS = ("chain", "wallet")
 
-def chain_relpath(algo: str, min_support: float, risup: float) -> str:
 
+def chain_relpath(algo: str, min_support: float, risup: float,
+                  scoring: str = "chain") -> str:
+
+    suffix = "" if scoring == "chain" else f"_{scoring}"
     if algo == "cam":
-        return f"cam_results/min_support_{float(min_support)}/CAM_risup_{risup:.1f}.txt"
-    return f"gspx_results/min_support_{float(min_support)}/gspx_risup_{risup:.1f}.txt"
+        return (f"cam_results/min_support_{float(min_support)}/"
+                f"CAM_risup_{risup:.1f}{suffix}.txt")
+    return (f"gspx_results/min_support_{float(min_support)}/"
+            f"gspx_risup_{risup:.1f}{suffix}.txt")
 
 
 def lpwe_relpath(similarity: float, score: float) -> str:
@@ -58,12 +65,17 @@ def run(algo: str, run_dir: Path, p: int, e: int, params: dict, key: str) -> dic
     wall = round(time.time() - start, 2)
 
     if status == "ok" and algo in ("cam", "gspx"):
-        rel = chain_relpath(algo, params["min_support"], params["risup"])
-        produced = [q for q in work.rglob("*.txt")]
-        if len(produced) != 1 or produced[0].relative_to(work).as_posix() != rel:
-            status = f"unexpected results files {[q.name for q in produced]}"
+        expected = {chain_relpath(algo, params["min_support"], params["risup"], s)
+                    for s in SCORINGS}
+        produced = {q.relative_to(work).as_posix(): q for q in work.rglob("*.txt")
+                    if q.name != FOUND_CHAINS}
+        if set(produced) != expected:
+            status = f"unexpected results files {sorted(q.name for q in produced.values())}"
         else:
-            rows[rel] = produced[0].read_text()
+            rows = {rel: produced[rel].read_text() for rel in sorted(expected)}
+            if (work / FOUND_CHAINS).exists():
+                (run_dir / "chains").mkdir(exist_ok=True)
+                shutil.copyfile(work / FOUND_CHAINS, run_dir / "chains" / f"{key}.txt")
     elif status == "ok":
         blocks = LPWE_BLOCK.findall(proc.stdout)
         for b in blocks:

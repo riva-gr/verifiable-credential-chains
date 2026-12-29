@@ -29,7 +29,8 @@ pip install -r requirements.txt
 python run_experiment.py
 ```
 
-Figures are written to `results/figures/` and tables to `results/summary/`.
+Figures are written to `results/figures/`, tables to `results/summary/` and the chains
+found by CAM and GSP-X in each run to `results/chains/`.
 
 Quick check:
 
@@ -55,9 +56,24 @@ Tests:
 python -m unittest discover tests
 ```
 
+## Scoring
+
+CAM and GSP-X are scored in two ways from the same runs:
+
+- **chain**: each returned chain is compared with the ground-truth chain that shares the most
+  credentials with it, and the scores are averaged over the returned chains.
+- **wallet**: each wallet is compared with the ground-truth chain that shares the most
+  credentials with its visible ones. CAM and GSP-X infer the credentials that precede a
+  visible one in a returned chain and are scored on the hidden credentials that precede the
+  last visible credential of that chain.
+
+LPwE is scored per wallet on all hidden credentials of that chain. `accuracy.pdf` and
+`f1_score.pdf` show both scorings; `processing_time.pdf` shows the settings selected with the
+chain scoring.
+
 ## Parameter selection
 
-For each algorithm, percentage and replicate, the setting with the highest F1 is selected
+For each algorithm, scoring, percentage and replicate, the setting with the highest F1 is selected
 using that replicate's ground truth: the results are the best observed performance within the
 tested grid. Ties (equal F1, as printed with 4 decimals) go to the largest minimum support,
 then the largest `risup` (CAM, GSP-X), or to the largest similarity, then the largest score
@@ -69,8 +85,9 @@ with s the sample standard deviation over the n replicates; they assume independ
 
 | File in `results/summary/` | Content |
 |---|---|
-| `selected_parameters.csv` | selected setting and its metrics, per replicate |
-| `optimal_summary.csv` | n, mean, SD and 95% CI per algorithm and percentage |
+| `selected_parameters.csv` | selected setting and its metrics, per replicate, with the number of ground-truth chains matched by no returned chain |
+| `optimal_summary.csv` | n, mean, SD and 95% CI per algorithm, scoring and percentage |
+| `selected_chains.txt` | chains returned at the selected settings |
 | `all_runs.csv`, `failed_runs.csv` | every run, and the runs that did not complete |
 
 ## Options

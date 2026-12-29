@@ -11,11 +11,17 @@ matplotlib.rcParams["pdf.fonttype"] = 42
 matplotlib.rcParams["font.family"] = "sans-serif"
 matplotlib.rcParams["font.sans-serif"] = ["Arial", "Liberation Sans", "DejaVu Sans"]
 
-ALGORITHMS = [("gspx", "GSP-X", "-", "C0"), ("cam", "CAM", "--", "C1"),
-              ("lpwe", "LPwE", ":", "C2")]
-FIGURES = [("accuracy", "Accuracy", "accuracy.pdf"),
-           ("f1", "F1 Score", "f1_score.pdf"),
-           ("time", "Processing Time", "processing_time.pdf")]
+EFFECTIVENESS = [("gspx", "chain", "GSP-X (chain)", "-", "C0"),
+                 ("cam", "chain", "CAM (chain)", "--", "C1"),
+                 ("gspx", "wallet", "GSP-X (wallet)", "-.", "C3"),
+                 ("cam", "wallet", "CAM (wallet)", "-.", "C4"),
+                 ("lpwe", "wallet", "LPwE", ":", "C2")]
+TIME = [("gspx", "chain", "GSP-X", "-", "C0"),
+        ("cam", "chain", "CAM", "--", "C1"),
+        ("lpwe", "wallet", "LPwE", ":", "C2")]
+FIGURES = [("accuracy", "Accuracy", "accuracy.pdf", EFFECTIVENESS),
+           ("f1", "F1 Score", "f1_score.pdf", EFFECTIVENESS),
+           ("time", "Processing Time", "processing_time.pdf", TIME)]
 FONT_SIZE = 42
 
 
@@ -27,7 +33,8 @@ def load():
     data = {}
     with open(path) as fh:
         for row in csv.DictReader(fh):
-            data.setdefault(row["algorithm"], {})[int(row["percentage"])] = row
+            data.setdefault((row["algorithm"], row["scoring"]), {})[
+                int(row["percentage"])] = row
     return data
 
 
@@ -43,15 +50,17 @@ def bars(row, metric):
     return mean, mean - low, high - mean
 
 
-def plot(data, metric, name, filename):
+def plot(data, metric, name, filename, curves):
     plt.figure(figsize=(8, 6))
-    top, xs_all = 0.0, []
-    for algo, label, style, color in ALGORITHMS:
-        if algo not in data:
+    top, xs_all, shown = 0.0, [], 0
+    for algo, scoring, label, style, color in curves:
+        if (algo, scoring) not in data:
             continue
-        xs = sorted(data[algo])
+        series = data[(algo, scoring)]
+        xs = sorted(series)
         xs_all += xs
-        mean, lower, upper = zip(*(bars(data[algo][p], metric) for p in xs))
+        shown += 1
+        mean, lower, upper = zip(*(bars(series[p], metric) for p in xs))
         top = max(top, 1.2 * max(mean), 1.05 * max(m + u for m, u in zip(mean, upper)))
         plt.errorbar(xs, mean, yerr=[lower, upper], label=label, fmt=style, color=color,
                      elinewidth=2, capsize=3, linewidth=2.5)
@@ -60,7 +69,11 @@ def plot(data, metric, name, filename):
     plt.xlabel("Ground Truth (%)", fontsize=FONT_SIZE - 1)
     plt.ylabel("Time (s)" if metric == "time" else name, fontsize=FONT_SIZE)
     plt.title(name + " Comparison", fontsize=FONT_SIZE)
-    plt.legend(fontsize=28, loc="best")
+    if shown <= 3:
+        plt.legend(fontsize=28, loc="best")
+    else:
+        plt.legend(fontsize=22, loc="best", handlelength=1.5, labelspacing=0.3,
+                   borderpad=0.3)
     plt.xticks(xs, fontsize=28)
     plt.yticks(fontsize=28)
     plt.grid(True, which="both", linestyle="--", linewidth=0.5)
@@ -79,8 +92,8 @@ def plot(data, metric, name, filename):
 
 def main() -> None:
     data = load()
-    for metric, name, filename in FIGURES:
-        plot(data, metric, name, filename)
+    for metric, name, filename, curves in FIGURES:
+        plot(data, metric, name, filename, curves)
 
 
 if __name__ == "__main__":
